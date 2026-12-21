@@ -11,9 +11,9 @@ from security_analyzer import analyze_certificate_security
 
 
 
-def fetch_certificate(domain, context):
+def fetch_certificate(domain, port, context):
 
-    with socket.create_connection((domain, 443), timeout=10) as connection:
+    with socket.create_connection((domain, port), timeout=10) as connection:
         with context.wrap_socket(
             connection,
             server_hostname=domain
@@ -25,15 +25,14 @@ def fetch_certificate(domain, context):
             )
 
 
-def scan_domain(domain):
-
+def scan_domain(domain, port=443):
     verification_error = None
 
     try:
         # First try a fully verified connection
-        certificate_data, tls_version, cipher = fetch_certificate(
-            domain, ssl.create_default_context()
-        )
+       certificate_data, tls_version, cipher = fetch_certificate(
+    domain, port, ssl.create_default_context()
+)
 
     except ssl.SSLCertVerificationError as error:
         verification_error = error.verify_message
@@ -45,8 +44,8 @@ def scan_domain(domain):
         context.verify_mode = ssl.CERT_NONE
 
         certificate_data, tls_version, cipher = fetch_certificate(
-            domain, context
-        )
+    domain, port, context
+)
 
     # Load the certificate
     certificate = x509.load_der_x509_certificate(

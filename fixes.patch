@@ -1,0 +1,412 @@
+From 76e7674ab04e4b596001ccbd2cdcc72617c28c3b Mon Sep 17 00:00:00 2001
+From: Mazen <mazen.alshaer1999@gmail.com>
+Date: Mon, 21 Dec 2026 18:24:58 +0000
+Subject: [PATCH 1/3] Fix crash on first run: initialize database schema
+
+---
+ app.py      |  3 +++
+ database.py | 35 +++++++++++++++++++++++++++++++++++
+ scanner.py  | 24 ++----------------------
+ 3 files changed, 40 insertions(+), 22 deletions(-)
+ create mode 100644 database.py
+
+diff --git a/app.py b/app.py
+index 97a5ccd..0668e77 100644
+--- a/app.py
++++ b/app.py
+@@ -1,4 +1,5 @@
+ import streamlit as st
++from database import init_db
+ import sqlite3
+ from datetime import datetime, timezone
+ from cryptography import x509
+@@ -41,6 +42,8 @@ st.set_page_config(
+     layout="wide"
+ )
+ 
++init_db()
++
+ # Dashboard title
+ st.title("🔐 ExpiryTracker")
+ st.write("Digital Certificate Management System")
+diff --git a/database.py b/database.py
+new file mode 100644
+index 0000000..cec2072
+--- /dev/null
++++ b/database.py
+@@ -0,0 +1,35 @@
++import sqlite3
++
++DB_NAME = "certificates.db"
++
++EXTRA_COLUMNS = (
++    "domain", "san_domains", "fingerprint",
++    "tls_version", "cipher", "last_scanned",
++)
++
++
++def init_db(db_name=DB_NAME):
++    """Create the certificates table, and add any missing columns."""
++    connection = sqlite3.connect(db_name)
++    with connection:
++        connection.execute("""
++            CREATE TABLE IF NOT EXISTS certificates (
++                id INTEGER PRIMARY KEY AUTOINCREMENT,
++                subject TEXT NOT NULL,
++                issuer TEXT NOT NULL,
++                serial_number TEXT UNIQUE NOT NULL,
++                expiry_date TEXT NOT NULL,
++                days_remaining INTEGER NOT NULL,
++                status TEXT NOT NULL
++            )
++        """)
++        existing = [
++            row[1] for row in
++            connection.execute("PRAGMA table_info(certificates)")
++        ]
++        for column in EXTRA_COLUMNS:
++            if column not in existing:
++                connection.execute(
++                    f"ALTER TABLE certificates ADD COLUMN {column} TEXT"
++                )
++    connection.close()
+diff --git a/scanner.py b/scanner.py
+index 9400961..eabb315 100644
+--- a/scanner.py
++++ b/scanner.py
+@@ -4,6 +4,7 @@ import sqlite3
+ import json
+ 
+ from datetime import datetime, timezone
++from database import init_db
+ from cryptography import x509
+ from cryptography.hazmat.primitives import hashes
+ from security_analyzer import analyze_certificate_security
+@@ -102,31 +103,10 @@ def scan_domain(domain):
+ 
+ def save_certificate(result):
+ 
++    init_db()
+     connection = sqlite3.connect("certificates.db")
+     cursor = connection.cursor()
+ 
+-    # Check existing database columns
+-    cursor.execute("PRAGMA table_info(certificates)")
+-    existing_columns = [
+-        column[1] for column in cursor.fetchall()
+-    ]
+-
+-    # Add new columns if they do not exist
+-    new_columns = {
+-        "domain": "TEXT",
+-        "san_domains": "TEXT",
+-        "fingerprint": "TEXT",
+-        "tls_version": "TEXT",
+-        "cipher": "TEXT",
+-        "last_scanned": "TEXT"
+-    }
+-
+-    for column, data_type in new_columns.items():
+-        if column not in existing_columns:
+-            cursor.execute(
+-                f"ALTER TABLE certificates ADD COLUMN {column} {data_type}"
+-            )
+-
+     # Determine certificate status
+     days = result["days_remaining"]
+ 
+-- 
+2.43.0
+
+
+From 8926abdb41474878b7c1a425ac049831053094ac Mon Sep 17 00:00:00 2001
+From: Mazen <mazen.alshaer1999@gmail.com>
+Date: Mon, 21 Dec 2026 18:24:58 +0000
+Subject: [PATCH 2/3] Scan expired and self-signed certificates and report them
+ as high risk
+
+---
+ scanner.py | 191 ++++++++++++++++++++++++++++++-----------------------
+ 1 file changed, 110 insertions(+), 81 deletions(-)
+
+diff --git a/scanner.py b/scanner.py
+index eabb315..4616987 100644
+--- a/scanner.py
++++ b/scanner.py
+@@ -11,95 +11,124 @@ from security_analyzer import analyze_certificate_security
+ 
+ 
+ 
+-def scan_domain(domain):
+-
+-    # Create a secure TLS context
+-    context = ssl.create_default_context()
++def fetch_certificate(domain, context):
+ 
+-    # Connect to the domain on port 443
+     with socket.create_connection((domain, 443), timeout=10) as connection:
+-        
+-
+-        # Start TLS handshake
+         with context.wrap_socket(
+             connection,
+             server_hostname=domain
+         ) as tls_connection:
+-
+-            # Get the server certificate in DER format
+-            certificate_data = tls_connection.getpeercert(
+-                binary_form=True
++            return (
++                tls_connection.getpeercert(binary_form=True),
++                tls_connection.version(),
++                tls_connection.cipher()
+             )
+ 
+-            # Load the certificate
+-            certificate = x509.load_der_x509_certificate(
+-                certificate_data
+-                
+-            )
+-            # Analyze certificate security
+-            security_analysis = analyze_certificate_security(
+-             certificate, domain
+-            )
+-            
+-
+-            # Extract certificate information
+-            subject = certificate.subject.rfc4514_string()
+-            issuer = certificate.issuer.rfc4514_string()
+-
+-            serial_number = str(certificate.serial_number)
+-
+-            expiry_date = certificate.not_valid_after_utc
+-            today = datetime.now(timezone.utc)
+-
+-            days_remaining = (expiry_date - today).days
+-
+-            # Extract Subject Alternative Names
+-            try:
+-                san_extension = certificate.extensions.get_extension_for_class(
+-                    x509.SubjectAlternativeName
+-                )
+-                san_domains = san_extension.value.get_values_for_type(
+-                    x509.DNSName
+-                )
+-
+-            except x509.ExtensionNotFound:
+-                san_domains = []
+-
+-            # Calculate SHA-256 fingerprint
+-            fingerprint = certificate.fingerprint(
+-                hashes.SHA256()
+-            ).hex()
+-
+-            # Get TLS connection information
+-            tls_version = tls_connection.version()
+-            cipher = tls_connection.cipher()
+-
+-            return {
+-                "domain": domain,
+-                "subject": subject,
+-                "issuer": issuer,
+-                "serial_number": serial_number,
+-                "expiry_date": expiry_date.isoformat(),
+-                "days_remaining": days_remaining,
+-                "san_domains": san_domains,
+-                "fingerprint": fingerprint,
+-                "tls_version": tls_version,
+-                "cipher": cipher[0] if cipher else "Unknown",
+-                "public_key_type": security_analysis["public_key_type"],
+-                "public_key_size": security_analysis["public_key_size"],
+-                "signature_algorithm": security_analysis["signature_algorithm"],
+-                "signature_hash": security_analysis["signature_hash"],
+-
+-                "basic_constraints": security_analysis["basic_constraints"],
+-                "key_usage": security_analysis["key_usage"],
+-                "extended_key_usage": security_analysis["extended_key_usage"],
+-
+-                "san_analysis": security_analysis["san_analysis"],
+-
+-                "risk_score": security_analysis["risk_score"],
+-                "risk_level": security_analysis["risk_level"],
+-                "risk_findings": security_analysis["risk_findings"],
+-                  }
++
++def scan_domain(domain):
++
++    verification_error = None
++
++    try:
++        # First try a fully verified connection
++        certificate_data, tls_version, cipher = fetch_certificate(
++            domain, ssl.create_default_context()
++        )
++
++    except ssl.SSLCertVerificationError as error:
++        verification_error = error.verify_message
++
++        # Verification is disabled ONLY to read the bad certificate
++        # for analysis. No data is sent over this connection.
++        context = ssl.create_default_context()
++        context.check_hostname = False
++        context.verify_mode = ssl.CERT_NONE
++
++        certificate_data, tls_version, cipher = fetch_certificate(
++            domain, context
++        )
++
++    # Load the certificate
++    certificate = x509.load_der_x509_certificate(
++        certificate_data
++        
++    )
++    # Analyze certificate security
++    security_analysis = analyze_certificate_security(
++     certificate, domain
++    )
++    
++
++    # Extract certificate information
++    subject = certificate.subject.rfc4514_string()
++    issuer = certificate.issuer.rfc4514_string()
++
++    serial_number = str(certificate.serial_number)
++
++    expiry_date = certificate.not_valid_after_utc
++    today = datetime.now(timezone.utc)
++
++    days_remaining = (expiry_date - today).days
++
++    # Extract Subject Alternative Names
++    try:
++        san_extension = certificate.extensions.get_extension_for_class(
++            x509.SubjectAlternativeName
++        )
++        san_domains = san_extension.value.get_values_for_type(
++            x509.DNSName
++        )
++
++    except x509.ExtensionNotFound:
++        san_domains = []
++
++    # Calculate SHA-256 fingerprint
++    fingerprint = certificate.fingerprint(
++        hashes.SHA256()
++    ).hex()
++
++    if certificate.not_valid_after_utc < datetime.now(timezone.utc):
++        security_analysis["risk_findings"].insert(0, "Certificate has expired.")
++        security_analysis["risk_score"] = min(
++            security_analysis["risk_score"] + 50, 100
++        )
++        security_analysis["risk_level"] = "High"
++
++    if verification_error:
++        security_analysis["risk_findings"].insert(
++            0, f"Certificate verification failed: {verification_error}."
++        )
++        security_analysis["risk_score"] = min(
++            security_analysis["risk_score"] + 50, 100
++        )
++        security_analysis["risk_level"] = "High"
++
++    return {
++        "domain": domain,
++        "subject": subject,
++        "issuer": issuer,
++        "serial_number": serial_number,
++        "expiry_date": expiry_date.isoformat(),
++        "days_remaining": days_remaining,
++        "san_domains": san_domains,
++        "fingerprint": fingerprint,
++        "tls_version": tls_version,
++        "cipher": cipher[0] if cipher else "Unknown",
++        "public_key_type": security_analysis["public_key_type"],
++        "public_key_size": security_analysis["public_key_size"],
++        "signature_algorithm": security_analysis["signature_algorithm"],
++        "signature_hash": security_analysis["signature_hash"],
++
++        "basic_constraints": security_analysis["basic_constraints"],
++        "key_usage": security_analysis["key_usage"],
++        "extended_key_usage": security_analysis["extended_key_usage"],
++
++        "san_analysis": security_analysis["san_analysis"],
++
++        "risk_score": security_analysis["risk_score"],
++        "risk_level": security_analysis["risk_level"],
++        "risk_findings": security_analysis["risk_findings"],
++          }
+ 
+ def save_certificate(result):
+ 
+-- 
+2.43.0
+
+
+From 5c3ab7e85a36edfd1f278f7bc7bad320272b2f6d Mon Sep 17 00:00:00 2001
+From: Mazen <mazen.alshaer1999@gmail.com>
+Date: Mon, 21 Dec 2026 18:24:58 +0000
+Subject: [PATCH 3/3] Fix wildcard SAN matching to cover a single label, add
+ tests
+
+---
+ security_analyzer.py      | 16 +++++++++++++---
+ test_security_analyzer.py | 11 +++++++++++
+ 2 files changed, 24 insertions(+), 3 deletions(-)
+ create mode 100644 test_security_analyzer.py
+
+diff --git a/security_analyzer.py b/security_analyzer.py
+index 1cd915d..c6cb621 100644
+--- a/security_analyzer.py
++++ b/security_analyzer.py
+@@ -10,6 +10,18 @@ from cryptography import x509
+ from cryptography.exceptions import UnsupportedAlgorithm
+ 
+ 
++def dns_name_matches(domain, pattern):
++    """A wildcard covers exactly one label, and only the leftmost one."""
++    domain = domain.lower().rstrip(".")
++    pattern = pattern.lower().rstrip(".")
++
++    if pattern.startswith("*."):
++        label, _, parent = domain.partition(".")
++        return bool(label) and parent == pattern[2:]
++
++    return domain == pattern
++
++
+ def analyze_certificate_security(certificate, domain=None):
+ 
+     # 1. Public Key Analysis
+@@ -156,10 +168,8 @@ def analyze_certificate_security(certificate, domain=None):
+             ipaddress.ip_address(domain)
+             san_analysis["domain_match"] = domain in san_ips
+         except ValueError:
+-            from fnmatch import fnmatch
+-
+             san_analysis["domain_match"] = any(
+-                fnmatch(domain.lower(), name.lower())
++                dns_name_matches(domain, name)
+                 for name in san_domains
+             )
+ 
+diff --git a/test_security_analyzer.py b/test_security_analyzer.py
+new file mode 100644
+index 0000000..ca68531
+--- /dev/null
++++ b/test_security_analyzer.py
+@@ -0,0 +1,11 @@
++from security_analyzer import dns_name_matches
++
++
++def test_exact_match():
++    assert dns_name_matches("Example.com", "example.com")
++
++
++def test_wildcard_covers_one_label():
++    assert dns_name_matches("www.example.com", "*.example.com")
++    assert not dns_name_matches("a.b.example.com", "*.example.com")
++    assert not dns_name_matches("example.com", "*.example.com")
+-- 
+2.43.0
+

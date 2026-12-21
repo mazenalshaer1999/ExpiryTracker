@@ -60,15 +60,14 @@ def test_scan_domain_with_mocked_tls(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr(
-        scanner,
-        "fetch_certificate",
-        lambda domain, context: (
-            certificate_data,
-            "TLSv1.3",
-            ("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256)
-        )
+    scanner,
+    "fetch_certificate",
+    lambda domain, port, context: (
+        certificate_data,
+        "TLSv1.3",
+        ("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256)
     )
-
+)
     result = scanner.scan_domain(domain)
 
     assert result["domain"] == domain

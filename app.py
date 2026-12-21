@@ -9,6 +9,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from monitor import monitor_certificates, get_alerts, mark_alert_as_read
 from report_generator import generate_csv_report, generate_pdf_report
+from urllib.parse import urlsplit
 
 
 def get_certificates():
@@ -181,34 +182,18 @@ st.divider()
 # Certificate Inventory
 st.subheader("Certificate Inventory")
 
-# Search and filter
-col1, col2 = st.columns(2)
+# Filter by certificate status
+selected_status = st.selectbox(
+    "Filter by Status",
+    ["All", "Valid", "Expiring Soon", "Expired"]
+)
 
-with col1:
-    search_domain = st.text_input(
-        "Search Domain",
-        placeholder="example.com"
-    )
 
-with col2:
-    selected_status = st.selectbox(
-        "Filter by Status",
-        ["All", "Valid", "Expiring Soon", "Expired"]
-    )
 
 # Apply filters
 filtered_df = df.copy()
 
-if search_domain:
-    filtered_df = filtered_df[
-        filtered_df["domain"].str.contains(
-            search_domain,
-            case=False,
-            na=False
-        )
-    ]
-
-if selected_status != "All":
+if not filtered_df.empty and selected_status != "All":
     filtered_df = filtered_df[
         filtered_df["status"] == selected_status
     ]
@@ -320,26 +305,43 @@ st.divider()
 
 st.subheader("🌐 SSL/TLS Domain Scanner")
 
-domain = st.text_input(
-    "Enter Domain Name",
-    placeholder="example.com"
+website_url = st.text_input(
+    "Enter Website URL",
+    placeholder="https://www.example.com"
 )
 
-if st.button("Scan Domain"):
+if st.button("Scan Domain", key="scan_domain_button"):
 
     st.session_state.pop("scan_result", None)
 
-    if not domain.strip():
-
-        st.warning("Please enter a domain name.")
+    if not website_url.strip():
+        st.warning("Please enter a website URL.")
 
     else:
-
         try:
+            url = website_url.strip()
+
+            # Add HTTPS if no scheme is provided
+            if "://" not in url:
+                url = "https://" + url
+
+            parsed_url = urlsplit(url)
+
+            if parsed_url.scheme.lower() != "https":
+                raise ValueError("Please enter an HTTPS URL.")
+
+            if not parsed_url.hostname:
+                raise ValueError("Invalid website URL.")
+
+            if parsed_url.username or parsed_url.password:
+                raise ValueError("URLs containing credentials are not allowed.")
+
+            domain = parsed_url.hostname
+            port = parsed_url.port or 443
 
             with st.spinner("Scanning and analyzing certificate..."):
 
-                result = scan_domain(domain.strip())
+                result = scan_domain(domain, port)
 
                 save_certificate(result)
 
@@ -348,9 +350,7 @@ if st.button("Scan Domain"):
             st.rerun()
 
         except Exception as error:
-
             st.error(f"Scan failed: {error}")
-
 
 
 # Display scan results
