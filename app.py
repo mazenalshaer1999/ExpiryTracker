@@ -1,4 +1,5 @@
 import streamlit as st
+from database import init_db
 import sqlite3
 from datetime import datetime, timezone
 from cryptography import x509
@@ -40,6 +41,8 @@ st.set_page_config(
     page_icon="🔐",
     layout="wide"
 )
+
+init_db()
 
 # Dashboard title
 st.title("🔐 ExpiryTracker")

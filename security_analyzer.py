@@ -10,6 +10,18 @@ from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 
 
+def dns_name_matches(domain, pattern):
+    """A wildcard covers exactly one label, and only the leftmost one."""
+    domain = domain.lower().rstrip(".")
+    pattern = pattern.lower().rstrip(".")
+
+    if pattern.startswith("*."):
+        label, _, parent = domain.partition(".")
+        return bool(label) and parent == pattern[2:]
+
+    return domain == pattern
+
+
 def analyze_certificate_security(certificate, domain=None):
 
     # 1. Public Key Analysis
@@ -156,10 +168,8 @@ def analyze_certificate_security(certificate, domain=None):
             ipaddress.ip_address(domain)
             san_analysis["domain_match"] = domain in san_ips
         except ValueError:
-            from fnmatch import fnmatch
-
             san_analysis["domain_match"] = any(
-                fnmatch(domain.lower(), name.lower())
+                dns_name_matches(domain, name)
                 for name in san_domains
             )
 

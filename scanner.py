@@ -4,128 +4,137 @@ import sqlite3
 import json
 
 from datetime import datetime, timezone
+from database import init_db
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from security_analyzer import analyze_certificate_security
 
 
 
-def scan_domain(domain):
+def fetch_certificate(domain, context):
 
-    # Create a secure TLS context
-    context = ssl.create_default_context()
-
-    # Connect to the domain on port 443
     with socket.create_connection((domain, 443), timeout=10) as connection:
-        
-
-        # Start TLS handshake
         with context.wrap_socket(
             connection,
             server_hostname=domain
         ) as tls_connection:
-
-            # Get the server certificate in DER format
-            certificate_data = tls_connection.getpeercert(
-                binary_form=True
+            return (
+                tls_connection.getpeercert(binary_form=True),
+                tls_connection.version(),
+                tls_connection.cipher()
             )
 
-            # Load the certificate
-            certificate = x509.load_der_x509_certificate(
-                certificate_data
-                
-            )
-            # Analyze certificate security
-            security_analysis = analyze_certificate_security(
-             certificate, domain
-            )
-            
 
-            # Extract certificate information
-            subject = certificate.subject.rfc4514_string()
-            issuer = certificate.issuer.rfc4514_string()
+def scan_domain(domain):
 
-            serial_number = str(certificate.serial_number)
+    verification_error = None
 
-            expiry_date = certificate.not_valid_after_utc
-            today = datetime.now(timezone.utc)
+    try:
+        # First try a fully verified connection
+        certificate_data, tls_version, cipher = fetch_certificate(
+            domain, ssl.create_default_context()
+        )
 
-            days_remaining = (expiry_date - today).days
+    except ssl.SSLCertVerificationError as error:
+        verification_error = error.verify_message
 
-            # Extract Subject Alternative Names
-            try:
-                san_extension = certificate.extensions.get_extension_for_class(
-                    x509.SubjectAlternativeName
-                )
-                san_domains = san_extension.value.get_values_for_type(
-                    x509.DNSName
-                )
+        # Verification is disabled ONLY to read the bad certificate
+        # for analysis. No data is sent over this connection.
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
 
-            except x509.ExtensionNotFound:
-                san_domains = []
+        certificate_data, tls_version, cipher = fetch_certificate(
+            domain, context
+        )
 
-            # Calculate SHA-256 fingerprint
-            fingerprint = certificate.fingerprint(
-                hashes.SHA256()
-            ).hex()
+    # Load the certificate
+    certificate = x509.load_der_x509_certificate(
+        certificate_data
+        
+    )
+    # Analyze certificate security
+    security_analysis = analyze_certificate_security(
+     certificate, domain
+    )
+    
 
-            # Get TLS connection information
-            tls_version = tls_connection.version()
-            cipher = tls_connection.cipher()
+    # Extract certificate information
+    subject = certificate.subject.rfc4514_string()
+    issuer = certificate.issuer.rfc4514_string()
 
-            return {
-                "domain": domain,
-                "subject": subject,
-                "issuer": issuer,
-                "serial_number": serial_number,
-                "expiry_date": expiry_date.isoformat(),
-                "days_remaining": days_remaining,
-                "san_domains": san_domains,
-                "fingerprint": fingerprint,
-                "tls_version": tls_version,
-                "cipher": cipher[0] if cipher else "Unknown",
-                "public_key_type": security_analysis["public_key_type"],
-                "public_key_size": security_analysis["public_key_size"],
-                "signature_algorithm": security_analysis["signature_algorithm"],
-                "signature_hash": security_analysis["signature_hash"],
+    serial_number = str(certificate.serial_number)
 
-                "basic_constraints": security_analysis["basic_constraints"],
-                "key_usage": security_analysis["key_usage"],
-                "extended_key_usage": security_analysis["extended_key_usage"],
+    expiry_date = certificate.not_valid_after_utc
+    today = datetime.now(timezone.utc)
 
-                "san_analysis": security_analysis["san_analysis"],
+    days_remaining = (expiry_date - today).days
 
-                "risk_score": security_analysis["risk_score"],
-                "risk_level": security_analysis["risk_level"],
-                "risk_findings": security_analysis["risk_findings"],
-                  }
+    # Extract Subject Alternative Names
+    try:
+        san_extension = certificate.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName
+        )
+        san_domains = san_extension.value.get_values_for_type(
+            x509.DNSName
+        )
+
+    except x509.ExtensionNotFound:
+        san_domains = []
+
+    # Calculate SHA-256 fingerprint
+    fingerprint = certificate.fingerprint(
+        hashes.SHA256()
+    ).hex()
+
+    if certificate.not_valid_after_utc < datetime.now(timezone.utc):
+        security_analysis["risk_findings"].insert(0, "Certificate has expired.")
+        security_analysis["risk_score"] = min(
+            security_analysis["risk_score"] + 50, 100
+        )
+        security_analysis["risk_level"] = "High"
+
+    if verification_error:
+        security_analysis["risk_findings"].insert(
+            0, f"Certificate verification failed: {verification_error}."
+        )
+        security_analysis["risk_score"] = min(
+            security_analysis["risk_score"] + 50, 100
+        )
+        security_analysis["risk_level"] = "High"
+
+    return {
+        "domain": domain,
+        "subject": subject,
+        "issuer": issuer,
+        "serial_number": serial_number,
+        "expiry_date": expiry_date.isoformat(),
+        "days_remaining": days_remaining,
+        "san_domains": san_domains,
+        "fingerprint": fingerprint,
+        "tls_version": tls_version,
+        "cipher": cipher[0] if cipher else "Unknown",
+        "public_key_type": security_analysis["public_key_type"],
+        "public_key_size": security_analysis["public_key_size"],
+        "signature_algorithm": security_analysis["signature_algorithm"],
+        "signature_hash": security_analysis["signature_hash"],
+
+        "basic_constraints": security_analysis["basic_constraints"],
+        "key_usage": security_analysis["key_usage"],
+        "extended_key_usage": security_analysis["extended_key_usage"],
+
+        "san_analysis": security_analysis["san_analysis"],
+
+        "risk_score": security_analysis["risk_score"],
+        "risk_level": security_analysis["risk_level"],
+        "risk_findings": security_analysis["risk_findings"],
+          }
 
 def save_certificate(result):
 
+    init_db()
     connection = sqlite3.connect("certificates.db")
     cursor = connection.cursor()
-
-    # Check existing database columns
-    cursor.execute("PRAGMA table_info(certificates)")
-    existing_columns = [
-        column[1] for column in cursor.fetchall()
-    ]
-
-    # Add new columns if they do not exist
-    new_columns = {
-        "domain": "TEXT",
-        "san_domains": "TEXT",
-        "fingerprint": "TEXT",
-        "tls_version": "TEXT",
-        "cipher": "TEXT",
-        "last_scanned": "TEXT"
-    }
-
-    for column, data_type in new_columns.items():
-        if column not in existing_columns:
-            cursor.execute(
-                f"ALTER TABLE certificates ADD COLUMN {column} {data_type}"
-            )
 
     # Determine certificate status
     days = result["days_remaining"]
