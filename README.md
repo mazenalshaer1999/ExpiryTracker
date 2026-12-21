@@ -13,7 +13,7 @@ It provides a centralized dashboard for X.509 certificate management, SSL/TLS do
 - Extract Subject, Issuer, Serial Number, and Expiration Date.
 - Store certificate records in SQLite.
 - Prevent duplicate certificate records.
-
+- Secure File Upload: Restricts uploaded certificate files to a maximum size of 1 MB to reduce excessive resource consumption.
 ### SSL/TLS Domain Scanner
 - Establish TLS connections to remote domains.
 - Retrieve and inspect server certificates.
@@ -73,8 +73,8 @@ ExpiryTracker/
 ├── report_generator.py
 │
 ├── generate_certificate.py
-├── main.py
-├── view_certificates.py
+├
+├
 │
 ├── test_security_analyzer.py
 ├── test_database.py
@@ -85,6 +85,8 @@ ExpiryTracker/
 ├── requirements.txt
 ├── .gitignore
 └── README.md
+├── .streamlit/
+│   └── config.toml
 ```
 
 The SQLite database is generated locally when the application runs and is not included in the repository.
@@ -182,7 +184,7 @@ The domain scanner validates DNS-resolved IP addresses before connecting to a ta
 - Scheduled background monitoring.
 - Persistent historical security analysis.
 - Advanced PKI inventory and reporting.
-- Secure File Upload:Restricts uploaded certificate files to a maximum size of 1 MB to reduce excessive resource consumption.
+
 ## 👨‍💻 Author
 
 Developed as a cybersecurity-focused Python project exploring digital certificate management, SSL/TLS security, and PKI concepts.
