@@ -20,6 +20,7 @@ It provides a centralized dashboard for X.509 certificate management, SSL/TLS do
 - Extract SAN, SHA-256 fingerprint, TLS version, and cipher suite.
 - Detect certificate verification failures for security analysis.
 - Save and update scan results.
+- **SSRF Protection:** Validates resolved IP addresses before establishing TLS connections, blocks     private and non-public IP addresses, and connects directly to validated IP addresses to reduce DNS    rebinding risks. 
 
 ### Certificate Security Analyzer
 - Public key type and size analysis.
@@ -159,7 +160,9 @@ ExpiryTracker is an educational and portfolio project demonstrating certificate 
 - Detailed risk analysis is currently displayed for uploaded certificates and the latest domain scan; historical risk results are not persisted.
 - PDF reports include the latest scan's risk assessment when available.
 - The application is not a replacement for a complete PKI management platform or professional security audit.
+### SSRF Protection
 
+The domain scanner validates DNS-resolved IP addresses before connecting to a target. It rejects private, loopback, and other non-public IP addresses, and establishes connections directly to validated IP addresses to reduce Server-Side Request Forgery (SSRF) and DNS rebinding risks.
 ## 🎯 Skills Demonstrated
 
 - Public Key Infrastructure (PKI)
@@ -179,7 +182,7 @@ ExpiryTracker is an educational and portfolio project demonstrating certificate 
 - Scheduled background monitoring.
 - Persistent historical security analysis.
 - Advanced PKI inventory and reporting.
-
+- Secure File Upload:Restricts uploaded certificate files to a maximum size of 1 MB to reduce excessive resource consumption.
 ## 👨‍💻 Author
 
 Developed as a cybersecurity-focused Python project exploring digital certificate management, SSL/TLS security, and PKI concepts.

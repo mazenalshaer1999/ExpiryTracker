@@ -2,7 +2,7 @@ import socket
 import ssl
 import sqlite3
 import json
-
+import ipaddress
 from datetime import datetime, timezone
 from database import init_db
 from cryptography import x509
@@ -11,18 +11,64 @@ from security_analyzer import analyze_certificate_security
 
 
 
-def fetch_certificate(domain, port, context):
 
-    with socket.create_connection((domain, port), timeout=10) as connection:
-        with context.wrap_socket(
-            connection,
-            server_hostname=domain
-        ) as tls_connection:
-            return (
-                tls_connection.getpeercert(binary_form=True),
-                tls_connection.version(),
-                tls_connection.cipher()
+def fetch_certificate(domain, port, context):
+    port = int(port)
+
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid port number.")
+
+    # Resolve the hostname before connecting
+    try:
+        addresses = socket.getaddrinfo(
+            domain,
+            port,
+            type=socket.SOCK_STREAM
+        )
+    except socket.gaierror as error:
+        raise ValueError(f"Unable to resolve domain: {error}")
+
+    if not addresses:
+        raise ValueError("No IP addresses found for this domain.")
+
+    # Reject the domain if any resolved IP is not public
+    for address_info in addresses:
+        ip = ipaddress.ip_address(
+            address_info[4][0].split("%")[0]
+        )
+
+        if not ip.is_global:
+            raise ValueError(
+                "Scanning private or non-public IP addresses is not allowed."
             )
+
+    # Connect directly to the validated IP addresses
+    last_error = None
+
+    for family, socktype, proto, _, sockaddr in addresses:
+        try:
+            with socket.socket(family, socktype, proto) as connection:
+                connection.settimeout(10)
+                connection.connect(sockaddr)
+
+                with context.wrap_socket(
+                    connection,
+                    server_hostname=domain
+                ) as tls_connection:
+                    return (
+                        tls_connection.getpeercert(binary_form=True),
+                        tls_connection.version(),
+                        tls_connection.cipher()
+                    )
+
+        except OSError as error:
+            last_error = error
+
+    if last_error:
+        raise last_error
+
+    raise ValueError("Unable to establish a TLS connection.")
+
 
 
 def scan_domain(domain, port=443):

@@ -266,40 +266,52 @@ with report_col2:
         file_name="certificate_security_report.pdf",
         mime="application/pdf"
     )
+
+MAX_CERTIFICATE_SIZE = 1 * 1024 * 1024  # 1 MB
+
 if uploaded_file is not None:
 
-    try:
-        certificate = x509.load_pem_x509_certificate(
-            uploaded_file.getvalue()
-        )
+    if uploaded_file.size > MAX_CERTIFICATE_SIZE:
 
-    except ValueError:
-        st.error("Invalid or unsupported PEM certificate.")
+        st.error(
+            "File is too large. Maximum allowed size is 1 MB."
+        )
 
     else:
-        # Refresh the dashboard only when a new record is added
-        if save_uploaded_certificate(certificate):
-            st.rerun()
 
-        analysis = analyze_certificate_security(certificate)
+        try:
+            certificate = x509.load_pem_x509_certificate(
+                uploaded_file.getvalue()
+            )
 
-        st.success("Certificate is saved in the inventory.")
-        st.write("**Subject:**", certificate.subject.rfc4514_string())
-        st.write("**Issuer:**", certificate.issuer.rfc4514_string())
-        st.write("**Expiry Date:**", certificate.not_valid_after_utc.date())
-        st.write(
-            "**Public Key:**",
-            analysis["public_key_type"],
-            analysis["public_key_size"] or ""
-        )
-        st.write("**Signature:**", analysis["signature_algorithm"])
-        st.write(
-            "**Risk Level:**",
-            f"{analysis['risk_level']} ({analysis['risk_score']}/100)"
-        )
+        except ValueError:
+            st.error("Invalid or unsupported PEM certificate.")
 
-        for finding in analysis["risk_findings"]:
-            st.write(f"- ⚠️ {finding}")
+        else:
+            # Refresh the dashboard only when a new record is added
+            if save_uploaded_certificate(certificate):
+                st.rerun()
+
+            analysis = analyze_certificate_security(certificate)
+
+            st.success("Certificate is saved in the inventory.")
+            st.write("**Subject:**", certificate.subject.rfc4514_string())
+            st.write("**Issuer:**", certificate.issuer.rfc4514_string())
+            st.write("**Expiry Date:**", certificate.not_valid_after_utc.date())
+            st.write(
+                "**Public Key:**",
+                analysis["public_key_type"],
+                analysis["public_key_size"] or ""
+            )
+            st.write("**Signature:**", analysis["signature_algorithm"])
+            st.write(
+                "**Risk Level:**",
+                f"{analysis['risk_level']} ({analysis['risk_score']}/100)"
+            )
+
+            for finding in analysis["risk_findings"]:
+                st.write(f"- ⚠️ {finding}")
+
 
 st.divider()
 
