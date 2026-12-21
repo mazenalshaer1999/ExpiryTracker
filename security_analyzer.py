@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives.asymmetric import (
     rsa,
@@ -46,6 +47,7 @@ def analyze_certificate_security(certificate, domain=None):
     signature_oid = certificate.signature_algorithm_oid.dotted_string
 
     signature_algorithms = {
+        "1.2.840.113549.1.1.10": "RSASSA-PSS",
         "1.2.840.113549.1.1.11": "SHA256withRSA",
         "1.2.840.113549.1.1.12": "SHA384withRSA",
         "1.2.840.113549.1.1.13": "SHA512withRSA",
@@ -176,6 +178,10 @@ def analyze_certificate_security(certificate, domain=None):
     # 7. Risk Assessment
     risk_findings = []
     risk_score = 0
+
+    if certificate.not_valid_after_utc < datetime.now(timezone.utc):
+        risk_findings.append("Certificate has expired.")
+        risk_score += 50
 
     if key_type == "RSA" and key_size is not None and key_size < 2048:
         risk_findings.append("RSA key size is below 2048 bits.")

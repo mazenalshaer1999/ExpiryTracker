@@ -87,13 +87,6 @@ def scan_domain(domain):
         hashes.SHA256()
     ).hex()
 
-    if certificate.not_valid_after_utc < datetime.now(timezone.utc):
-        security_analysis["risk_findings"].insert(0, "Certificate has expired.")
-        security_analysis["risk_score"] = min(
-            security_analysis["risk_score"] + 50, 100
-        )
-        security_analysis["risk_level"] = "High"
-
     if verification_error:
         security_analysis["risk_findings"].insert(
             0, f"Certificate verification failed: {verification_error}."
@@ -207,3 +200,66 @@ if __name__ == "__main__":
 
     except (OSError, ssl.SSLError, ValueError) as error:
         print("Scan failed:", error)
+
+def save_uploaded_certificate(certificate):
+    """Save an uploaded certificate. Never overwrites an existing record."""
+    try:
+        san = certificate.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName
+        ).value.get_values_for_type(x509.DNSName)
+    except x509.ExtensionNotFound:
+        san = []
+
+    common_names = certificate.subject.get_attributes_for_oid(
+        x509.NameOID.COMMON_NAME
+    )
+    subject = certificate.subject.rfc4514_string()
+
+    if san:
+        name = san[0]
+    elif common_names:
+        name = common_names[0].value
+    else:
+        name = subject or "Unknown"
+
+    expiry_date = certificate.not_valid_after_utc
+    days = (expiry_date - datetime.now(timezone.utc)).days
+
+    if days < 0:
+        status = "Expired"
+    elif days <= 30:
+        status = "Expiring Soon"
+    else:
+        status = "Valid"
+
+    init_db()
+    connection = sqlite3.connect("certificates.db")
+
+    with connection:
+        cursor = connection.execute("""
+            INSERT OR IGNORE INTO certificates (
+                subject, issuer, serial_number,
+                expiry_date, days_remaining, status,
+                domain, san_domains, fingerprint,
+                tls_version, cipher, last_scanned
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            subject,
+            certificate.issuer.rfc4514_string(),
+            str(certificate.serial_number),
+            expiry_date.isoformat(),
+            days,
+            status,
+            name,
+            json.dumps(san),
+            certificate.fingerprint(hashes.SHA256()).hex(),
+            "N/A (uploaded)",
+            "N/A (uploaded)",
+            datetime.now(timezone.utc).isoformat()
+        ))
+        added = cursor.rowcount > 0
+
+    connection.close()
+
+    return added

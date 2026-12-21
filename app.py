@@ -3,7 +3,8 @@ from database import init_db
 import sqlite3
 from datetime import datetime, timezone
 from cryptography import x509
-from scanner import scan_domain, save_certificate
+from scanner import scan_domain, save_certificate, save_uploaded_certificate
+from security_analyzer import analyze_certificate_security
 import pandas as pd
 from datetime import datetime, timezone
 from monitor import monitor_certificates, get_alerts, mark_alert_as_read
@@ -279,23 +280,39 @@ with report_col2:
 if uploaded_file is not None:
 
     try:
-        certificate_data = uploaded_file.read()
-
         certificate = x509.load_pem_x509_certificate(
-            certificate_data
+            uploaded_file.getvalue()
         )
-
-        st.success("Certificate loaded successfully!")
-
-        st.write("Subject:", certificate.subject)
-        st.write("Issuer:", certificate.issuer)
 
     except ValueError:
         st.error("Invalid or unsupported PEM certificate.")
 
+    else:
+        # Refresh the dashboard only when a new record is added
+        if save_uploaded_certificate(certificate):
+            st.rerun()
 
-        st.divider()
+        analysis = analyze_certificate_security(certificate)
 
+        st.success("Certificate is saved in the inventory.")
+        st.write("**Subject:**", certificate.subject.rfc4514_string())
+        st.write("**Issuer:**", certificate.issuer.rfc4514_string())
+        st.write("**Expiry Date:**", certificate.not_valid_after_utc.date())
+        st.write(
+            "**Public Key:**",
+            analysis["public_key_type"],
+            analysis["public_key_size"] or ""
+        )
+        st.write("**Signature:**", analysis["signature_algorithm"])
+        st.write(
+            "**Risk Level:**",
+            f"{analysis['risk_level']} ({analysis['risk_score']}/100)"
+        )
+
+        for finding in analysis["risk_findings"]:
+            st.write(f"- ⚠️ {finding}")
+
+st.divider()
 
 st.subheader("🌐 SSL/TLS Domain Scanner")
 
