@@ -1,195 +1,185 @@
-# 🔐 ExpiryTracker – Digital Certificate Lifecycle Management System
 
-ExpiryTracker is a Python-based application designed to manage, monitor, and analyze digital certificates throughout their lifecycle.
+# 🔐 ExpiryTracker
+### Digital Certificate Lifecycle Management System
 
-The system provides a centralized dashboard for certificate inventory, SSL/TLS domain scanning, X.509 certificate analysis, expiration monitoring, security alerts, and report generation.
+ExpiryTracker is a Python-based application for managing, monitoring, and analyzing digital certificates throughout their lifecycle.
 
-It aims to help identify certificate expiration risks and potential security weaknesses before they affect services.
+It provides a centralized dashboard for X.509 certificate management, SSL/TLS domain scanning, security analysis, expiration monitoring, alerts, and downloadable reports.
 
-## 🚀 Key Features
+## 🚀 Features
 
-### 1. Certificate Management
+### Certificate Management
 - Upload and parse X.509 certificates in PEM format.
-- Extract certificate information:
-  - Subject
-  - Issuer
-  - Serial Number
-  - Expiration Date
-- Store certificate records in an SQLite database.
+- Extract Subject, Issuer, Serial Number, and Expiration Date.
+- Store certificate records in SQLite.
 - Prevent duplicate certificate records.
 
-### 2. SSL/TLS Domain Scanner
-- Scan domains using secure SSL/TLS connections.
-- Retrieve certificates directly from remote servers.
-- Extract:
-  - Certificate Subject and Issuer
-  - Serial Number
-  - Expiration Date
-  - Subject Alternative Names (SAN)
-  - SHA-256 Fingerprint
-  - TLS Version
-  - Cipher Suite
-- Save and update scan results in the database.
+### SSL/TLS Domain Scanner
+- Establish TLS connections to remote domains.
+- Retrieve and inspect server certificates.
+- Extract SAN, SHA-256 fingerprint, TLS version, and cipher suite.
+- Detect certificate verification failures for security analysis.
+- Save and update scan results.
 
-### 3. Certificate Security Analyzer
-Analyze certificate configurations and identify potential security risks.
+### Certificate Security Analyzer
+- Public key type and size analysis.
+- Signature algorithm and hash analysis.
+- Basic Constraints and Key Usage inspection.
+- Extended Key Usage inspection.
+- SAN and domain-name matching.
+- Risk score, risk level, and security findings.
 
-The analyzer checks:
-- Public Key Type and Size
-- Signature Algorithm and Hash Algorithm
-- Basic Constraints
-- Key Usage
-- Extended Key Usage
-- Subject Alternative Names (SAN)
-- Domain Name Matching
-- Security Risk Assessment
-
-### 4. Certificate Lifecycle Monitoring & Alerts
-- Monitor certificate expiration dates.
+### Lifecycle Monitoring & Alerts
 - Identify expired and soon-to-expire certificates.
-- Categorize alerts by severity:
-  - Expired
-  - Critical
-  - Urgent
-  - Warning
+- Generate Expired, Critical, Urgent, and Warning alerts.
 - Track read and unread alerts.
-- Mark alerts as read.
 - Prevent duplicate alerts.
 
-### 5. Certificate Reporting & Export
-- Export certificate inventory to CSV.
-- Generate PDF certificate reports.
-- Review certificate information in downloadable reports.
+### Reporting
+- Export certificate inventory as CSV.
+- Generate PDF security reports.
+- Include certificate status summaries and alert information.
+- Include the latest scan's risk assessment when available.
 
-## 🛠️ Technologies Used
+## 🛠️ Technologies
 
 | Technology | Purpose |
 |---|---|
-| Python | Core application logic |
-| Streamlit | Interactive web dashboard |
-| SQLite | Certificate and alert storage |
-| Pandas | Data processing and analysis |
-| Cryptography | X.509 certificate parsing and analysis |
-| SSL / TLS | Secure domain certificate scanning |
-| ReportLab | PDF report generation |
+| Python | Application logic |
+| Streamlit | Web dashboard |
+| SQLite | Data storage |
+| Pandas | Data processing |
+| Cryptography | X.509 parsing and analysis |
+| SSL/TLS | Domain scanning |
+| ReportLab | PDF generation |
+| Pytest | Automated testing |
+| GitHub Actions | Continuous Integration |
 
 ## 📁 Project Structure
 
 ```text
 ExpiryTracker/
 │
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+│
 ├── app.py
+├── database.py
 ├── scanner.py
+├── security_analyzer.py
 ├── monitor.py
 ├── report_generator.py
-├── certificates.db
-├── requirements.txt
-├── README.md
 │
-└── .gitignore
+├── generate_certificate.py
+├── main.py
+├── view_certificates.py
+│
+├── test_security_analyzer.py
+├── test_database.py
+├── test_scanner.py
+├── test_monitor.py
+├── test_report_generator.py
+│
+├── requirements.txt
+├── .gitignore
+└── README.md
 ```
 
-**Main files:**
+The SQLite database is generated locally when the application runs and is not included in the repository.
 
-- `app.py`: Main Streamlit dashboard and application interface.
-- `scanner.py`: SSL/TLS domain scanning and certificate collection.
-- `monitor.py`: Certificate expiration monitoring and alert management.
-- `report_generator.py`: CSV and PDF report generation.
-- `certificates.db`: SQLite database used to store certificate records and alerts.
-- `requirements.txt`: Python dependencies.
+## ⚙️ Installation
 
-## ⚙️ Installation & Setup
+### Requirements
+- Python 3.10 or later
+- Git
+- Internet connection for live domain scanning
 
-### Prerequisites
-
-- Python 3.10 or later.
-- Git.
-- Internet connection for SSL/TLS domain scanning.
-
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ExpiryTracker.git
-```
-
-```bash
+git clone https://github.com/mazenalshaer1999/ExpiryTracker.git
 cd ExpiryTracker
 ```
 
-### 2. Create a Virtual Environment
+### 2. Create a virtual environment
 
 ```bash
 python -m venv .venv
 ```
 
-Activate it:
-
-**Windows:**
+Windows:
 
 ```powershell
 .venv\Scripts\activate
 ```
 
-**Linux / macOS:**
+Linux / macOS:
 
 ```bash
 source .venv/bin/activate
 ```
 
-### 3. Install Dependencies
+### 3. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-### 4. Run the Application
+### 4. Run the application
 
 ```bash
 streamlit run app.py
 ```
 
-The application will open in your browser.
+## 🧪 Running Tests
 
-## 🖥️ Application Workflow
+Run the automated test suite:
 
-1. Open the dashboard to review the certificate inventory.
-2. Upload an existing X.509 certificate or scan a domain.
-3. Review extracted certificate information.
-4. Analyze certificate security configurations.
-5. Monitor expiration dates and review generated alerts.
-6. Export certificate reports in CSV or PDF format.
+```bash
+python -m pytest -q
+```
+
+Tests cover certificate security analysis, database initialization, SSL/TLS scanning, monitoring alerts, and report generation.
+
+Scanner tests use mocked certificate responses and do not require live internet access.
+
+## 🔄 Continuous Integration
+
+GitHub Actions automatically runs the test suite on pushes and pull requests.
+
+The workflow checks the project against supported Python versions.
 
 ## 🔒 Security Considerations
 
-ExpiryTracker provides certificate inspection and monitoring capabilities to help identify potential certificate-related risks.
+ExpiryTracker is an educational and portfolio project demonstrating certificate inspection and monitoring.
 
-The application does not replace a complete PKI management platform or a comprehensive security audit.
+- It does not automatically renew certificates.
+- Monitoring checks stored certificate expiration dates when the monitoring process runs.
+- Detailed risk analysis is currently displayed for uploaded certificates and the latest domain scan; historical risk results are not persisted.
+- PDF reports include the latest scan's risk assessment when available.
+- The application is not a replacement for a complete PKI management platform or professional security audit.
 
-Expiration alerts are generated when the monitoring process runs. The current monitoring implementation checks stored certificate expiration dates and does not automatically renew certificates or send email notifications.
+## 🎯 Skills Demonstrated
 
-## 🎯 Project Goals
-
-This project demonstrates practical knowledge and skills in:
-
-- Public Key Infrastructure (PKI).
-- X.509 Digital Certificates.
-- SSL/TLS Protocols.
-- Certificate Lifecycle Management.
-- Python Development.
-- Security Analysis.
-- Database Management.
-- Interactive Dashboard Development.
+- Public Key Infrastructure (PKI)
+- X.509 Digital Certificates
+- SSL/TLS Protocols
+- Certificate Lifecycle Management
+- Python Development
+- Security Analysis
+- SQLite Database Management
+- Automated Testing
+- Continuous Integration
 
 ## 🔮 Future Improvements
 
-Potential future enhancements include:
-
 - Automated email notifications.
-- Certificate renewal reminders and workflows.
+- Certificate renewal workflows.
 - Scheduled background monitoring.
-- Persistent storage of detailed security analysis results.
-- Advanced PKI inventory and reporting capabilities.
+- Persistent historical security analysis.
+- Advanced PKI inventory and reporting.
 
 ## 👨‍💻 Author
 
-Developed as a cybersecurity-focused Python project to explore digital certificate management, SSL/TLS security, and PKI concepts.
+Developed as a cybersecurity-focused Python project exploring digital certificate management, SSL/TLS security, and PKI concepts.

@@ -53,7 +53,7 @@ st.write("Digital Certificate Management System")
 st.divider()
 
 st.subheader("🔔 Certificate Monitoring & Alerts")
-
+alerts = []
 try:
     new_alerts = monitor_certificates()
     alerts = get_alerts()
@@ -269,7 +269,11 @@ with report_col1:
 
 with report_col2:
 
-    pdf_report = generate_pdf_report(df)
+    pdf_report = generate_pdf_report(
+    df,
+    alerts,
+    st.session_state.get("scan_result")
+)
 
     st.download_button(
         label="📄 Download PDF Report",
