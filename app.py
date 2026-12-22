@@ -6,7 +6,6 @@ from cryptography import x509
 from scanner import scan_domain, save_certificate, save_uploaded_certificate
 from security_analyzer import analyze_certificate_security
 import pandas as pd
-from datetime import datetime, timezone
 from monitor import monitor_certificates, get_alerts, mark_alert_as_read
 from report_generator import generate_csv_report, generate_pdf_report
 from urllib.parse import urlsplit

@@ -63,3 +63,17 @@ def test_pdf_report_handles_empty_data():
     result = generate_pdf_report(pd.DataFrame())
 
     assert result.startswith(b"%PDF")
+
+
+def test_csv_report_neutralizes_spreadsheet_formulas():
+    dataframe = pd.DataFrame([{
+        "domain": '=HYPERLINK("http://evil.example")',
+        "issuer": "+cmd",
+        "status": "Valid"
+    }])
+
+    result = generate_csv_report(dataframe)
+
+    assert b"'=HYPERLINK" in result
+    assert b"'+cmd" in result
+    assert b"Valid" in result

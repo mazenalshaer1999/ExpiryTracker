@@ -12,11 +12,18 @@ from security_analyzer import analyze_certificate_security
 
 
 
+ALLOWED_PORTS = (443, 8443)
+
+
 def fetch_certificate(domain, port, context):
     port = int(port)
 
-    if not 1 <= port <= 65535:
-        raise ValueError("Invalid port number.")
+    # Only standard HTTPS ports, so the scanner cannot be used
+    # to probe arbitrary services on other hosts
+    if port not in ALLOWED_PORTS:
+        raise ValueError(
+            "Only HTTPS ports 443 and 8443 can be scanned."
+        )
 
     # Resolve the hostname before connecting
     try:
@@ -76,9 +83,9 @@ def scan_domain(domain, port=443):
 
     try:
         # First try a fully verified connection
-       certificate_data, tls_version, cipher = fetch_certificate(
-    domain, port, ssl.create_default_context()
-)
+        certificate_data, tls_version, cipher = fetch_certificate(
+            domain, port, ssl.create_default_context()
+        )
 
     except ssl.SSLCertVerificationError as error:
         verification_error = error.verify_message
@@ -90,19 +97,16 @@ def scan_domain(domain, port=443):
         context.verify_mode = ssl.CERT_NONE
 
         certificate_data, tls_version, cipher = fetch_certificate(
-    domain, port, context
-)
+            domain, port, context
+        )
 
     # Load the certificate
-    certificate = x509.load_der_x509_certificate(
-        certificate_data
-        
-    )
+    certificate = x509.load_der_x509_certificate(certificate_data)
+
     # Analyze certificate security
     security_analysis = analyze_certificate_security(
-     certificate, domain
+        certificate, domain
     )
-    
 
     # Extract certificate information
     subject = certificate.subject.rfc4514_string()
@@ -166,7 +170,8 @@ def scan_domain(domain, port=443):
         "risk_score": security_analysis["risk_score"],
         "risk_level": security_analysis["risk_level"],
         "risk_findings": security_analysis["risk_findings"],
-          }
+    }
+
 
 def save_certificate(result):
 
@@ -224,27 +229,6 @@ def save_certificate(result):
     connection.commit()
     connection.close()
 
-    print("Certificate saved to database successfully!")
-
-# Run scanner directly
-if __name__ == "__main__":
-
-    domain = input("Enter domain (example: google.com): ").strip()
-
-    try:
-        result = scan_domain(domain)
-
-        print("\n--- Certificate Information ---")
-
-        for key, value in result.items():
-            print(f"{key}: {value}")
-
-        # Save scan result
-        save_certificate(result)
-        
-
-    except (OSError, ssl.SSLError, ValueError) as error:
-        print("Scan failed:", error)
 
 def save_uploaded_certificate(certificate):
     """Save an uploaded certificate. Never overwrites an existing record."""
@@ -308,3 +292,24 @@ def save_uploaded_certificate(certificate):
     connection.close()
 
     return added
+
+
+# Run scanner directly
+if __name__ == "__main__":
+
+    domain = input("Enter domain (example: google.com): ").strip()
+
+    try:
+        result = scan_domain(domain)
+
+        print("\n--- Certificate Information ---")
+
+        for key, value in result.items():
+            print(f"{key}: {value}")
+
+        # Save scan result
+        save_certificate(result)
+        print("\nCertificate saved to database successfully!")
+
+    except (OSError, ssl.SSLError, ValueError) as error:
+        print("Scan failed:", error)

@@ -15,8 +15,31 @@ from reportlab.platypus import (
 )
 
 
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralize_formula(value):
+    """Stop spreadsheets from running text that looks like a formula."""
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return "'" + value
+
+    return value
+
+
 def generate_csv_report(dataframe):
-    return dataframe.to_csv(
+    safe = dataframe.copy()
+
+    for column in safe.columns:
+        series = safe[column]
+
+        # Text columns only; numbers and dates cannot hold formulas
+        if not (
+            pd.api.types.is_numeric_dtype(series)
+            or pd.api.types.is_datetime64_any_dtype(series)
+        ):
+            safe[column] = series.map(neutralize_formula)
+
+    return safe.to_csv(
         index=False
     ).encode("utf-8-sig")
 

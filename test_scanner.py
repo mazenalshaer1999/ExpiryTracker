@@ -1,5 +1,7 @@
 
 import ssl
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from cryptography import x509
@@ -85,3 +87,11 @@ def test_scan_domain_with_mocked_tls(tmp_path, monkeypatch):
     saved.close()
 
     assert row == (domain,)
+
+
+def test_fetch_certificate_rejects_non_https_ports():
+    for port in (22, 3306, 6379):
+        with pytest.raises(ValueError):
+            scanner.fetch_certificate(
+                "example.com", port, ssl.create_default_context()
+            )

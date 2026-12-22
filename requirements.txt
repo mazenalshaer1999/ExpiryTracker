@@ -1,5 +1,5 @@
 streamlit
 pandas
-cryptography
+cryptography>=42
 reportlab
 pytest
